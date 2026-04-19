@@ -21,6 +21,16 @@ var smallCount = 0, largeCount = 0;
 // Background stars
 var bgStarPositions, bgTwinkleOffsets, bgTwinkleSpeeds;
 
+// Falling particles (from rose)
+var fallingParticles, fallingPositions, fallingVelocities, fallingOffsets;
+var FALLING_COUNT = 3500;
+
+// Shooting stars
+var shootingStars = [];
+var MAX_SHOOTING_STARS = 4;
+var SHOOTING_STAR_TRAIL = 18;
+var shootingStarPoints;
+
 
 
 // State
@@ -95,7 +105,36 @@ function generateRosePoints(count) {
 
             layer = -2; // Yellow inner buds
 
-        } else if (method < 0.09) {
+        } else if (method < 0.08) {
+            /* ── PURPLE PISTIL (Nhụy tím cong tự nhiên) ── */
+            var pCount = 13; // Reduced from 20
+            var pIdx = Math.floor(Math.random() * pCount);
+            
+            // Base angle with a tiny bit of random variation per filament
+            var pAngleBase = (pIdx / pCount) * Math.PI * 2;
+            var pProg = Math.random(); 
+            var pHeight = 2.0 + Math.random() * 1.2;
+            
+            // Increased organic flare out
+            var pFlare = Math.sin(pProg * Math.PI * 0.5) * 2.8; // Increased from 2.2
+            var pTwist = pProg * 0.6; // Increased twist
+            var pAngle = pAngleBase + pTwist;
+            
+            var pDist = 0.05 + Math.random() * 0.15;
+            
+            x = Math.cos(pAngle) * (pDist + pFlare);
+            z = Math.sin(pAngle) * (pDist + pFlare);
+            y = (bloomCenterY - baseHeight[0] + 0.3) + pProg * pHeight;
+            
+            if (pProg > 0.85) {
+                var j = (pProg - 0.8) * 0.8;
+                x += (Math.random() - 0.5) * j;
+                y -= (pProg - 0.8) * 0.45; // Increased droop
+                z += (Math.random() - 0.5) * j;
+            }
+            layer = -3; // Purple layer
+
+        } else if (method < 0.19) {
             /* ── CENTER SPIRAL BUD (denser, softer) ── */
             var spiralT = Math.pow(Math.random(), 0.4) * Math.PI * 15;
             var spiralR = spiralT * 0.06;
@@ -292,10 +331,10 @@ function generateRosePoints(count) {
                 // Use square root for more particles near the outer edges, providing a solid leaf fill
                 var v = (Math.random() - 0.5) * 2.0;
 
-                var leafLen = 6.5; // Increased from 4.5
+                var leafLen = 7.8; // Increased from 6.5 to make leaves larger as requested
 
                 // Leaf Profile: wider near base, tapering to a sharp tip
-                var widthProfile = Math.sin(u * Math.PI) * 2.2; // Increased width from 1.5
+                var widthProfile = Math.sin(u * Math.PI) * 2.7; // Increased width from 2.2
                 if (u > 0.4) {
                     widthProfile *= Math.pow(1 - (u - 0.4) / 0.6, 0.8); // Point down
                 }
@@ -306,7 +345,7 @@ function generateRosePoints(count) {
 
                 // Leaf extends outwards and droops down beautifully
                 var petioleAngle = leafSide * 0.7; // Angle outwards
-                var droop = Math.pow(u, 2.2) * 3.0; // Increased droop for longer leaf
+                var droop = Math.pow(u, 2.2) * 3.6; // Increased droop from 3.0 for longer leaf
 
                 var lx = Math.cos(petioleAngle) * u * leafLen * leafSide;
                 var ly = -droop;
@@ -347,6 +386,8 @@ function init() {
         setupScene();
         createStarTexture();
         createHeart();
+        createFallingParticles();
+        createShootingStars();
         createBackgroundStars();
         setupEventListeners();
         animate();
@@ -501,9 +542,14 @@ function getRoseColor(rp) {
         col = new THREE.Color(0x00ff44);
         col.lerp(new THREE.Color(0x22cc33), Math.random() * 0.5);
     } else if (rp.layer === -2) {
-        // Inner buds (Nụ bên trong): Bright gold, warm yellow, glowing orange
-        col = new THREE.Color(0xffaa00);
-        col.lerp(new THREE.Color(0xffff33), Math.random() * 0.8);
+        // Inner buds (Nụ bên trong): Muted Amber / Golden Honey
+        col = new THREE.Color(0xd4af37); // Metallic Gold
+        col.lerp(new THREE.Color(0xb8860b), Math.random() * 0.5); // Dark Goldenrod
+    } else if (rp.layer === -3) {
+        // Purple Pistil (Nhụy tím): Very Deep Violet / Dark Indigo
+        col = new THREE.Color(0x4b0082); // Indigo (Dark)
+        col.lerp(new THREE.Color(0x300050), Math.random() * 0.5); // Even darker midnight purple
+        if (Math.random() > 0.98) col.set(0x9966ff); // Extremely rare soft glow
     } else {
         // Purely RANDOM distribution of cool tones + scattered golden accents
         var rFloat = Math.random();
@@ -720,6 +766,168 @@ function createBackgroundStars() {
     scene.add(backgroundStars);
 }
 
+/* ─── Falling particles from rose ────────────────────────────────────────── */
+function createFallingParticles() {
+    var geo = new THREE.BufferGeometry();
+    fallingPositions = new Float32Array(FALLING_COUNT * 3);
+    fallingVelocities = new Float32Array(FALLING_COUNT);
+    fallingOffsets = new Float32Array(FALLING_COUNT);
+    var colors = new Float32Array(FALLING_COUNT * 3);
+
+    for (var i = 0; i < FALLING_COUNT; i++) {
+        var i3 = i * 3;
+        // Initial position: around the bloom
+        resetFallingParticle(i);
+
+        fallingVelocities[i] = 0.02 + Math.random() * 0.06; // Slower: 0.02 to 0.08
+        fallingOffsets[i] = Math.random() * 100;
+
+        // Colors: Rich cool-toned palette (Cyan, Sky Blue, Azure, Indigo, Purple, Icy White)
+        var rColor = Math.random();
+        var col = new THREE.Color();
+
+        if (rColor < 0.15) {
+            col.set(0x00ffff); // Cyan
+        } else if (rColor < 0.35) {
+            col.set(0x00bbff); // Sky Blue
+        } else if (rColor < 0.55) {
+            col.set(0x2266ff); // Azure / Royal Blue
+        } else if (rColor < 0.75) {
+            col.set(0x3322cc); // Deep Indigo
+        } else if (rColor < 0.90) {
+            col.set(0x9900ff); // Purple / Violet
+        } else {
+            col.set(0xecfaff); // Icy White
+        }
+
+        // Add a slight random variation to each color for a more organic look
+        col.lerp(new THREE.Color(0xffffff), Math.random() * 0.2);
+
+        colors[i3] = col.r; colors[i3 + 1] = col.g; colors[i3 + 2] = col.b;
+    }
+
+    geo.setAttribute('position', new THREE.BufferAttribute(fallingPositions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('color2', new THREE.BufferAttribute(colors.slice(), 3)); // Dummy color2 for material
+
+    var fallingMat = createCustomMaterial(0.6);
+    fallingMat.uniforms.opacity.value = 0.8;
+    fallingParticles = new THREE.Points(geo, fallingMat);
+    scene.add(fallingParticles);
+}
+
+function resetFallingParticle(i) {
+    var i3 = i * 3;
+    var angle = Math.random() * Math.PI * 2;
+    var radius = Math.random() * 7.5; // Increased from 4.5
+    fallingPositions[i3] = Math.cos(angle) * radius;
+    // Start within the bloom height range
+    fallingPositions[i3 + 1] = 2.0 + (Math.random() - 0.5) * 2.0;
+    fallingPositions[i3 + 2] = Math.sin(angle) * radius;
+}
+
+/* ─── Shooting Stars ─────────────────────────────────────────────────────── */
+function createShootingStars() {
+    var geo = new THREE.BufferGeometry();
+    var totalParticles = MAX_SHOOTING_STARS * SHOOTING_STAR_TRAIL;
+    var positions = new Float32Array(totalParticles * 3);
+    var colors = new Float32Array(totalParticles * 3);
+
+    for (var i = 0; i < MAX_SHOOTING_STARS; i++) {
+        shootingStars.push({
+            active: false,
+            progress: 0,
+            speed: 0.005 + Math.random() * 0.012,
+            start: new THREE.Vector3(),
+            end: new THREE.Vector3(),
+            waitTime: Math.random() * 200 // Initial delay
+        });
+    }
+
+    // Initialize with white/light blue colors
+    for (var j = 0; j < totalParticles; j++) {
+        var j3 = j * 3;
+        colors[j3] = 0.9; colors[j3 + 1] = 0.95; colors[j3 + 2] = 1.0;
+    }
+
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('color2', new THREE.BufferAttribute(colors.slice(), 3));
+
+    var ssMat = createCustomMaterial(2.2); // Increased from 1.4
+    ssMat.uniforms.opacity.value = 0.0; // Start hidden
+    shootingStarPoints = new THREE.Points(geo, ssMat);
+    scene.add(shootingStarPoints);
+}
+
+function resetShootingStar(star) {
+    var dist = 250 + Math.random() * 350; // Closer: 250 to 600 instead of 300-800
+    var theta1 = Math.random() * Math.PI * 2;
+    var phi1 = Math.acos(Math.random() * 2 - 1);
+    star.start.set(
+        dist * Math.sin(phi1) * Math.cos(theta1),
+        dist * Math.sin(phi1) * Math.sin(theta1),
+        dist * Math.cos(phi1)
+    );
+
+    var theta2 = theta1 + (Math.random() - 0.5) * 2.0; // Move towards other side
+    var phi2 = phi1 + (Math.random() - 0.5) * 2.0;
+    star.end.set(
+        dist * Math.sin(phi2) * Math.cos(theta2),
+        dist * Math.sin(phi2) * Math.sin(theta2),
+        dist * Math.cos(phi2)
+    );
+
+    star.progress = 0;
+    star.active = true;
+    star.speed = 0.015 + Math.random() * 0.025; // Random high speed
+}
+
+function animateShootingStars() {
+    if (!shootingStarPoints) return;
+    var posAttr = shootingStarPoints.geometry.attributes.position;
+    var activeCount = 0;
+
+    for (var i = 0; i < MAX_SHOOTING_STARS; i++) {
+        var star = shootingStars[i];
+        if (!star.active) {
+            star.waitTime--;
+            if (star.waitTime <= 0) {
+                resetShootingStar(star);
+            }
+            // Hide trail if inactive
+            for (var t = 0; t < SHOOTING_STAR_TRAIL; t++) {
+                posAttr.array[(i * SHOOTING_STAR_TRAIL + t) * 3 + 1] = -5000;
+            }
+            continue;
+        }
+
+        activeCount++;
+        star.progress += star.speed;
+        if (star.progress > 1.2) { // 1.2 to allow tail to exit
+            star.active = false;
+            star.waitTime = 50 + Math.random() * 250; // Lowered wait: was 100-600
+            continue;
+        }
+
+        // Update trail particles
+        for (var t = 0; t < SHOOTING_STAR_TRAIL; t++) {
+            var i3 = (i * SHOOTING_STAR_TRAIL + t) * 3;
+            // Trails follow with progress delay
+            var p = star.progress - (t * 0.005); // Tighter trail
+            if (p < 0 || p > 1) {
+                posAttr.array[i3 + 1] = -5000;
+            } else {
+                posAttr.array[i3] = star.start.x + (star.end.x - star.start.x) * p;
+                posAttr.array[i3 + 1] = star.start.y + (star.end.y - star.start.y) * p;
+                posAttr.array[i3 + 2] = star.start.z + (star.end.z - star.start.z) * p;
+            }
+        }
+    }
+    posAttr.needsUpdate = true;
+    shootingStarPoints.material.uniforms.opacity.value = activeCount > 0 ? 1.0 : 0.0;
+}
+
 /* ─── Misc helpers ──────────────────────────────────────────────────────── */
 function hideLoadingScreen() {
     var spinner = document.getElementById('loader-spinner');
@@ -900,7 +1108,36 @@ function animate() {
         backgroundStars.rotation.x -= 0.0001;
     }
 
+    // ── Falling particles animation ──
+    if (fallingParticles) {
+        // Only show and animate particles when in Rose phase
+        if (morphProgress < 0.1) {
+            fallingParticles.visible = true;
+            var fPos = fallingParticles.geometry.attributes.position;
+            for (var n = 0; n < FALLING_COUNT; n++) {
+                var n3 = n * 3;
+                // Fall down
+                fPos.array[n3 + 1] -= fallingVelocities[n];
+                // Gentle sway - slightly increased for drifting feel
+                fPos.array[n3] += Math.sin(time + fallingOffsets[n]) * 0.015;
+                fPos.array[n3 + 2] += Math.cos(time * 0.8 + fallingOffsets[n]) * 0.015;
+
+                // Reset if fallen too far
+                if (fPos.array[n3 + 1] < -20) {
+                    resetFallingParticle(n);
+                }
+            }
+            fPos.needsUpdate = true;
+            // Rapid fade out as morph starts
+            fallingParticles.material.uniforms.opacity.value = 0.8 * (1.0 - morphProgress * 10.0);
+        } else {
+            fallingParticles.visible = false;
+        }
+    }
+
     if (controls) controls.autoRotate = (effectiveZoom < 0.5);
+
+    animateShootingStars();
 
     renderer.render(scene, camera);
 }
