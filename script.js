@@ -362,6 +362,7 @@ function init() {
             setTimeout(hideFunc, 500);
         } else if (audio) {
             audio.addEventListener('canplaythrough', hideFunc, { once: true });
+            audio.addEventListener('error', hideFunc, { once: true }); // Handle load error
             setTimeout(hideFunc, 6000); // Fallback
         } else {
             setTimeout(hideFunc, 1500);
