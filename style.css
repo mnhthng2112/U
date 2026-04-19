@@ -16,6 +16,7 @@ body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     overflow: hidden;
     user-select: none;
+    touch-action: none; /* Ngăn chặn cuộn mặc định của trình duyệt để 3D mượt hơn */
 }
 
 #loading-screen {
@@ -57,20 +58,47 @@ body {
     z-index: 1;
 }
 
-.interaction-hint {
+#start-btn:hover {
+    background: rgba(255, 45, 117, 0.2);
+    box-shadow: 0 0 15px rgba(255, 45, 117, 0.4);
+}
+
+
+
+#final-message {
     position: fixed;
-    bottom: 30px;
+    top: 50%;
     left: 50%;
-    transform: translateX(-50%);
-    z-index: 10;
-    font-size: 0.8rem;
-    letter-spacing: 2px;
-    text-transform: uppercase;
-    opacity: 0.4;
+    transform: translate(-50%, -50%);
+    z-index: 50;
+    text-align: center;
+    color: #ffcccc;
+    font-size: 2.5rem;
+    text-shadow: 0 0 20px rgba(255, 45, 117, 0.8), 0 0 10px rgba(255, 255, 255, 0.5);
+    font-family: 'Bad Script', cursive;
+    line-height: 1.6;
+    width: 90%;
     pointer-events: none;
+    opacity: 0;
     transition: opacity 0.5s ease;
 }
 
-body:hover .interaction-hint {
-    opacity: 0.8;
+@media (max-width: 768px) {
+    #final-message {
+        font-size: 1.6rem;
+        line-height: 1.5;
+        width: 85%;
+    }
+
+    #start-btn {
+        font-size: 16px;
+        padding: 12px 30px;
+    }
+}
+
+/* Thêm cho màn hình cực nhỏ */
+@media (max-width: 480px) {
+    #final-message {
+        font-size: 1.3rem;
+    }
 }
